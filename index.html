@@ -226,7 +226,6 @@ function askRenameVoyage(){
   var input=document.getElementById('renameInput');
   input.value=v.nom||'';
   document.getElementById('modalRename').classList.add('show');
-  setTimeout(function(){input.focus();input.select();},300);
 }
 function confirmRename(){
   var v=currentVoyage();
