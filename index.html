@@ -77,7 +77,8 @@
   .modal-confirm { background:#06d6a0; color:#0d1b2a; }
   .modal-confirm.danger { background:#e63946; color:#fff; }
   /* Update banner */
-  #update-banner { display:none; position:fixed; bottom:0; left:0; right:0; background:#1a2540; border-top:2px solid #5B3FBB; color:#fff; padding:16px; z-index:9999; }
+  #update-banner { display:none; position:fixed; bottom:0; left:0; right:0; background:#1a2540; border-top:2px solid #5B3FBB; color:#fff; padding:16px; z-index:500; pointer-events:none; }
+  #update-banner.visible { pointer-events:auto; }
 </style>
 </head>
 <body>
@@ -225,7 +226,7 @@ function askRenameVoyage(){
   var input=document.getElementById('renameInput');
   input.value=v.nom||'';
   document.getElementById('modalRename').classList.add('show');
-  setTimeout(function(){input.focus();input.select();},50);
+  setTimeout(function(){input.focus();input.select();},300);
 }
 function confirmRename(){
   var v=currentVoyage();
@@ -324,7 +325,9 @@ if('serviceWorker' in navigator){
           var newSW = reg.installing;
           newSW.addEventListener('statechange', function(){
             if(newSW.state === 'installed' && navigator.serviceWorker.controller){
-              document.getElementById('update-banner').style.display = 'block';
+              var banner = document.getElementById('update-banner');
+              banner.style.display = 'block';
+              banner.classList.add('visible');
             }
           });
         });
