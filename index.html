@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Voyage</title>
 
-<!-- Anti-cache : force le navigateur à toujours récupérer la dernière version -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -16,8 +15,8 @@
 <meta name="apple-mobile-web-app-title" content="Voyage">
 <meta name="theme-color" content="#0d1b2a">
 
-<link rel="apple-touch-icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' rx='40' fill='%230d1b2a'/><rect x='30' y='30' width='120' height='120' rx='14' fill='none' stroke='%23ffd60a' stroke-width='6'/><path d='M55 90 l20 20 l50 -50' fill='none' stroke='%2306d6a0' stroke-width='12' stroke-linecap='round' stroke-linejoin='round'/><circle cx='130' cy='50' r='10' fill='%23e63946'/></svg>">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' rx='40' fill='%230d1b2a'/><rect x='30' y='30' width='120' height='120' rx='14' fill='none' stroke='%23ffd60a' stroke-width='6'/><path d='M55 90 l20 20 l50 -50' fill='none' stroke='%2306d6a0' stroke-width='12' stroke-linecap='round' stroke-linejoin='round'/><circle cx='130' cy='50' r='10' fill='%23e63946'/></svg>">
+<link rel="apple-touch-icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' rx='40' fill='%237B4EDB'/><text x='90' y='118' font-family='-apple-system,Helvetica,Arial,sans-serif' font-size='72' font-weight='900' text-anchor='middle' fill='%23FFD60A' letter-spacing='-2'>CLV</text></svg>">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' rx='40' fill='%237B4EDB'/><text x='90' y='118' font-family='-apple-system,Helvetica,Arial,sans-serif' font-size='72' font-weight='900' text-anchor='middle' fill='%23FFD60A' letter-spacing='-2'>CLV</text></svg>">
 
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -43,6 +42,26 @@
   }
   header h1 { color: #ffd60a; font-size: 22px; font-weight: 800; letter-spacing: 0.5px; }
   header p { color: #a8dadc; font-size: 13px; margin-top: 4px; }
+
+  /* Bandeau de mise à jour */
+  .update-banner {
+    display: none;
+    background: #06d6a0;
+    color: #0d1b2a;
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin-bottom: 12px;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    cursor: pointer;
+    animation: pulse 2s ease-in-out infinite;
+  }
+  .update-banner.show { display: block; }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.85; }
+  }
 
   /* Sélecteur de voyage */
   .voyage-bar {
@@ -341,9 +360,13 @@
 </head>
 <body>
 
+<div class="update-banner" id="updateBanner" onclick="applyUpdate()">
+  🔄 Nouvelle version disponible — appuyez pour mettre à jour
+</div>
+
 <header>
   <h1>✈ CHECK-LIST VOYAGE</h1>
-  <p>5 personnes • 8 rubriques chacune <span style="opacity:0.5;font-size:11px;">• v1.2</span></p>
+  <p>5 personnes • 8 rubriques chacune <span style="opacity:0.5;font-size:11px;">• v1.4</span></p>
 </header>
 
 <div class="voyage-bar">
@@ -371,7 +394,6 @@
 
 <button class="reset-btn" onclick="askResetAll()">⚠ Tout effacer (tous les voyages)</button>
 
-<!-- Modale renommer voyage -->
 <div class="modal-bg" id="modalRename">
   <div class="modal">
     <h3>Nom du voyage</h3>
@@ -383,7 +405,6 @@
   </div>
 </div>
 
-<!-- Modale supprimer un voyage -->
 <div class="modal-bg" id="modalDeleteVoyage">
   <div class="modal">
     <h3>Supprimer ce voyage ?</h3>
@@ -395,7 +416,6 @@
   </div>
 </div>
 
-<!-- Modale tout effacer -->
 <div class="modal-bg" id="modalResetAll">
   <div class="modal">
     <h3>Tout effacer ?</h3>
@@ -407,7 +427,6 @@
   </div>
 </div>
 
-<!-- Modale limite atteinte -->
 <div class="modal-bg" id="modalLimit">
   <div class="modal">
     <h3>Limite atteinte</h3>
@@ -419,6 +438,54 @@
 </div>
 
 <script>
+// ========================================================================
+// SERVICE WORKER : mises à jour automatiques transparentes
+// ========================================================================
+let waitingWorker = null;
+
+function applyUpdate() {
+  if (waitingWorker) {
+    waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+  } else {
+    location.reload();
+  }
+}
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').then(reg => {
+      // Vérifier immédiatement s'il y a une mise à jour
+      reg.update();
+
+      // Vérifier toutes les 30 secondes tant que l'app est ouverte
+      setInterval(() => reg.update(), 30000);
+
+      reg.addEventListener('updatefound', () => {
+        const newWorker = reg.installing;
+        if (!newWorker) return;
+        newWorker.addEventListener('statechange', () => {
+          if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+            // Nouvelle version prête : afficher le bandeau
+            waitingWorker = newWorker;
+            document.getElementById('updateBanner').classList.add('show');
+          }
+        });
+      });
+    }).catch(e => console.log('SW registration failed:', e));
+
+    // Quand le nouveau SW prend le contrôle, recharger la page
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloading) return;
+      reloading = true;
+      window.location.reload();
+    });
+  });
+}
+
+// ========================================================================
+// APPLICATION
+// ========================================================================
 const STORAGE_KEY = 'checklist_voyage_v3';
 const NB_PERSONNES = 5;
 const NB_RUBRIQUES = 8;
@@ -447,7 +514,6 @@ try {
   if (!data.voyages || !Array.isArray(data.voyages) || data.voyages.length === 0) {
     data = defaultData();
   }
-  // Migration : s'assurer que chaque voyage a la bonne structure
   data.voyages.forEach(v => {
     if (!v.id) v.id = 'v_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
     if (typeof v.activePerson !== 'number') v.activePerson = 0;
@@ -476,7 +542,6 @@ function currentVoyage() {
   return data.voyages.find(v => v.id === data.activeVoyageId) || data.voyages[0];
 }
 
-// === Voyages ===
 function renderVoyageSelect() {
   const sel = document.getElementById('voyageSelect');
   sel.innerHTML = '';
@@ -520,12 +585,10 @@ function duplicateVoyage() {
     return;
   }
   const src = currentVoyage();
-  // Copie profonde via JSON, sans les coches
   const copy = JSON.parse(JSON.stringify(src));
   copy.id = 'v_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
   copy.nom = (src.nom || 'Voyage') + ' (copie)';
   copy.activePerson = 0;
-  // Décocher tous les articles
   copy.personnes.forEach(p => {
     p.rubriques.forEach(r => {
       r.items.forEach(it => { it.coche = false; });
@@ -535,7 +598,6 @@ function duplicateVoyage() {
   data.activeVoyageId = copy.id;
   save();
   renderAll();
-  // Ouvrir directement la modale de renommage pour que l'utilisateur nomme sa copie
   setTimeout(() => askRenameVoyage(), 100);
 }
 
@@ -565,7 +627,6 @@ function confirmDeleteVoyage() {
   const idx = data.voyages.findIndex(v => v.id === data.activeVoyageId);
   if (idx === -1) return;
   data.voyages.splice(idx, 1);
-  // Sélectionner le voyage précédent, ou le premier
   const newIdx = Math.max(0, idx - 1);
   data.activeVoyageId = data.voyages[newIdx].id;
   save();
@@ -573,7 +634,6 @@ function confirmDeleteVoyage() {
   renderAll();
 }
 
-// === Personnes ===
 function renderTabs() {
   const v = currentVoyage();
   const c = document.getElementById('tabs');
@@ -713,7 +773,6 @@ function renderAll() {
   updateProgress();
 }
 
-// === Modales ===
 function closeModal(id) { document.getElementById(id).classList.remove('show'); }
 function askResetAll() { document.getElementById('modalResetAll').classList.add('show'); }
 function doResetAll() {
@@ -724,7 +783,6 @@ function doResetAll() {
   renderAll();
 }
 
-// === Helpers ===
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
