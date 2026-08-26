@@ -1,6 +1,6 @@
 // Service Worker pour Check-list Voyage
 // Change ce numéro à chaque nouvelle version pour déclencher la mise à jour
-const CACHE_VERSION = 'v1.5';
+const CACHE_VERSION = 'v1.7';
 const CACHE_NAME = 'checklist-voyage-' + CACHE_VERSION;
 
 const ASSETS = [

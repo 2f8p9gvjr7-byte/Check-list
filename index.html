@@ -29,7 +29,7 @@
     min-height: 100vh;
     padding: 12px;
     padding-top: max(12px, env(safe-area-inset-top));
-    padding-bottom: max(80px, calc(80px + env(safe-area-inset-bottom)));
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
     padding-left: max(12px, env(safe-area-inset-left));
     padding-right: max(12px, env(safe-area-inset-right));
   }
@@ -207,7 +207,38 @@
   .rubrique-title-input:focus { outline: 3px solid #ffb703; }
 
   .items { padding: 8px; }
-  .item-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .item-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; touch-action: pan-y; }
+  .item-row.dragging {
+    opacity: 0.5;
+    background: #2a3a52;
+    border-radius: 8px;
+  }
+  .item-row.drop-target-above {
+    border-top: 3px solid #ffd60a;
+    padding-top: 3px;
+  }
+  .item-row.drop-target-below {
+    border-bottom: 3px solid #ffd60a;
+    padding-bottom: 3px;
+  }
+  .drag-handle {
+    flex-shrink: 0;
+    width: 28px;
+    height: 36px;
+    background: transparent;
+    color: #778da9;
+    border: none;
+    font-size: 20px;
+    font-weight: 900;
+    cursor: grab;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .drag-handle:active { cursor: grabbing; color: #ffd60a; }
   .check-btn {
     flex-shrink: 0;
     width: 36px;
@@ -368,7 +399,7 @@
 
 <header>
   <h1>✈ CHECK-LIST VOYAGE</h1>
-  <p>5 personnes • 8 rubriques chacune <span style="opacity:0.5;font-size:11px;">• v1.5</span></p>
+  <p>5 personnes • 8 rubriques chacune <span style="opacity:0.5;font-size:11px;">• v1.7</span></p>
 </header>
 
 <div class="voyage-bar">
@@ -393,8 +424,6 @@
 <div class="tabs" id="tabs"></div>
 
 <div id="personPanel"></div>
-
-<button class="reset-btn" onclick="askResetAll()">⚠ Tout effacer (tous les voyages)</button>
 
 <div class="modal-bg" id="modalRename">
   <div class="modal">
@@ -743,10 +772,144 @@ function buildItemRow(ri, ii) {
     updateProgress();
   };
 
+  const handle = document.createElement('button');
+  handle.className = 'drag-handle';
+  handle.innerHTML = '≡';
+  handle.title = 'Maintenir pour déplacer';
+  handle.dataset.rub = ri;
+  handle.dataset.idx = ii;
+  attachDragHandlers(handle, row, ri, ii);
+
+  row.appendChild(handle);
   row.appendChild(check);
   row.appendChild(input);
   row.appendChild(del);
   return row;
+}
+
+// === Drag and drop tactile pour réordonner les articles ===
+let dragState = null;
+
+function attachDragHandlers(handle, row, ri, ii) {
+  const start = (clientX, clientY, e) => {
+    if (e) e.preventDefault();
+    const v = currentVoyage();
+    const p = v.personnes[v.activePerson];
+    dragState = {
+      ri: ri,
+      fromIdx: ii,
+      row: row,
+      startY: clientY,
+      currentY: clientY,
+      itemsContainer: row.parentElement,
+      allRows: Array.from(row.parentElement.querySelectorAll('.item-row')),
+      snapshot: JSON.parse(JSON.stringify(p.rubriques[ri].items))
+    };
+    row.classList.add('dragging');
+    document.body.style.overflow = 'hidden';
+  };
+
+  const move = (clientX, clientY, e) => {
+    if (!dragState) return;
+    if (e) e.preventDefault();
+    dragState.currentY = clientY;
+
+    // Effacer les indicateurs précédents
+    dragState.allRows.forEach(r => {
+      r.classList.remove('drop-target-above');
+      r.classList.remove('drop-target-below');
+    });
+
+    // Trouver la ligne cible sous le doigt
+    const targetRow = getRowAtY(clientY);
+    if (targetRow && targetRow !== dragState.row) {
+      const rect = targetRow.getBoundingClientRect();
+      const middleY = rect.top + rect.height / 2;
+      if (clientY < middleY) {
+        targetRow.classList.add('drop-target-above');
+      } else {
+        targetRow.classList.add('drop-target-below');
+      }
+    }
+  };
+
+  const end = () => {
+    if (!dragState) return;
+    const v = currentVoyage();
+    const p = v.personnes[v.activePerson];
+    const items = p.rubriques[dragState.ri].items;
+
+    const targetRow = getRowAtY(dragState.currentY);
+    if (targetRow && targetRow !== dragState.row) {
+      const targetIdxInDom = dragState.allRows.indexOf(targetRow);
+      // Récupérer l'index réel du data (index dans la liste des items)
+      // Comme allRows suit l'ordre du DOM, targetIdxInDom = index dans items
+      const rect = targetRow.getBoundingClientRect();
+      const middleY = rect.top + rect.height / 2;
+      const insertBefore = dragState.currentY < middleY;
+
+      let newIdx = insertBefore ? targetIdxInDom : targetIdxInDom + 1;
+      // Retirer l'élément source, puis ajuster l'index cible
+      const [moved] = items.splice(dragState.fromIdx, 1);
+      if (dragState.fromIdx < newIdx) newIdx--;
+      items.splice(newIdx, 0, moved);
+      save();
+      renderPanel();
+      updateProgress();
+    } else {
+      // Pas de cible valide, on nettoie les indicateurs
+      dragState.allRows.forEach(r => {
+        r.classList.remove('drop-target-above');
+        r.classList.remove('drop-target-below');
+      });
+      dragState.row.classList.remove('dragging');
+    }
+
+    document.body.style.overflow = '';
+    dragState = null;
+  };
+
+  function getRowAtY(y) {
+    if (!dragState) return null;
+    for (const r of dragState.allRows) {
+      const rect = r.getBoundingClientRect();
+      if (y >= rect.top && y <= rect.bottom) return r;
+    }
+    return null;
+  }
+
+  // Événements tactiles (iPhone)
+  handle.addEventListener('touchstart', (e) => {
+    const t = e.touches[0];
+    start(t.clientX, t.clientY, e);
+  }, { passive: false });
+
+  handle.addEventListener('touchmove', (e) => {
+    if (!dragState) return;
+    const t = e.touches[0];
+    move(t.clientX, t.clientY, e);
+  }, { passive: false });
+
+  handle.addEventListener('touchend', (e) => {
+    end();
+  });
+
+  handle.addEventListener('touchcancel', (e) => {
+    end();
+  });
+
+  // Événements souris (pour tests sur PC)
+  handle.addEventListener('mousedown', (e) => {
+    start(e.clientX, e.clientY, e);
+    const moveH = (ev) => move(ev.clientX, ev.clientY, ev);
+    const upH = () => {
+      end();
+      document.removeEventListener('mousemove', moveH);
+      document.removeEventListener('mouseup', upH);
+    };
+    document.addEventListener('mousemove', moveH);
+    document.addEventListener('mouseup', upH);
+  });
 }
 
 function updateProgress() {
